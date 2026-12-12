@@ -1,0 +1,1395 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>管段式超声波流量监测器 · 3D 结构示意</title>
+<style>
+  :root {
+    --bg-deep: #07090c;
+    --text: #e8eef5;
+    --muted: #8b96a4;
+    --faint: #66717e;
+    --line: rgba(255, 255, 255, 0.09);
+    --line-soft: rgba(255, 255, 255, 0.05);
+    --cyan: #22d3ee;
+    --panel-bg: rgba(11, 15, 20, 0.80);
+    --ui-font: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+  }
+
+  * { box-sizing: border-box; }
+
+  html, body {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
+
+  body {
+    background:
+      radial-gradient(ellipse 72% 62% at 58% 40%, #171c24 0%, #0e1217 42%, #080a0e 72%, #06070a 100%);
+    color: var(--text);
+    font-family: var(--ui-font);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  #stage-wrap {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+  }
+
+  #stage {
+    display: block;
+    width: 100%;
+    height: 100%;
+    touch-action: none;
+    cursor: grab;
+  }
+
+  #stage:active { cursor: grabbing; }
+
+  /* ---------- 顶部标题 ---------- */
+  .head {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 3;
+    padding: 24px clamp(18px, 2.2vw, 34px) 42px;
+    background: linear-gradient(180deg, rgba(6, 8, 11, 0.92) 0%, rgba(6, 8, 11, 0.58) 66%, rgba(6, 8, 11, 0) 100%);
+    pointer-events: none;
+  }
+
+  .headline {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 8px 20px;
+    max-width: 1180px;
+  }
+
+  h1 {
+    margin: 0;
+    font-size: clamp(19px, 1.85vw, 28px);
+    line-height: 1.25;
+    font-weight: 650;
+    letter-spacing: 0.015em;
+    color: #f4f8fc;
+  }
+
+  .tagline {
+    margin: 0;
+    font-size: clamp(11.5px, 0.95vw, 13.5px);
+    line-height: 1.55;
+    color: #9ba6b3;
+    letter-spacing: 0.015em;
+    max-width: 720px;
+  }
+
+  /* ---------- 左侧部件列表 ---------- */
+  .panel {
+    position: absolute;
+    left: clamp(14px, 1.9vw, 28px);
+    top: 50%;
+    transform: translateY(-50%);
+    z-index: 4;
+    width: clamp(230px, 19.5vw, 286px);
+    max-height: calc(100vh - 190px);
+    padding: 13px 10px 10px;
+    display: flex;
+    flex-direction: column;
+    background: linear-gradient(160deg, rgba(18, 24, 31, 0.86), rgba(8, 11, 15, 0.80));
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    box-shadow: 0 18px 60px rgba(0, 0, 0, 0.36);
+  }
+
+  .panel-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 1px 9px 10px;
+    margin-bottom: 6px;
+    border-bottom: 1px solid var(--line-soft);
+  }
+
+  .panel-title {
+    font-size: 11.5px;
+    line-height: 1;
+    font-weight: 600;
+    letter-spacing: 0.16em;
+    color: #c6d0dc;
+  }
+
+  .panel-sub {
+    font-size: 10.5px;
+    line-height: 1;
+    color: #697482;
+    letter-spacing: 0.05em;
+    white-space: nowrap;
+  }
+
+  .part-list {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    overflow-y: auto;
+    min-height: 0;
+    padding-right: 2px;
+  }
+
+  .part-list::-webkit-scrollbar { width: 4px; }
+  .part-list::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.15);
+    border-radius: 4px;
+  }
+
+  .part-btn {
+    appearance: none;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    padding: 10px 9px;
+    border: 1px solid transparent;
+    border-radius: 10px;
+    background: transparent;
+    color: #cdd6e0;
+    font-family: inherit;
+    font-size: 13px;
+    line-height: 1.3;
+    text-align: left;
+    cursor: pointer;
+    transition: background 0.18s ease, border-color 0.18s ease, color 0.18s ease;
+  }
+
+  .part-btn:hover {
+    background: rgba(255, 255, 255, 0.045);
+  }
+
+  .part-btn:focus-visible,
+  .btn:focus-visible {
+    outline: 2px solid rgba(34, 211, 238, 0.75);
+    outline-offset: 2px;
+  }
+
+  .part-btn .dot {
+    flex: 0 0 auto;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--dot, #9aa5b2);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18);
+    transition: background 0.18s ease;
+  }
+
+  .part-btn .name {
+    display: block;
+    white-space: normal;
+    letter-spacing: 0.01em;
+  }
+
+  .part-btn.active {
+    background: rgba(34, 211, 238, 0.09);
+    border-color: rgba(34, 211, 238, 0.26);
+    color: #e7feff;
+  }
+
+  .part-btn.active .dot {
+    background: var(--cyan);
+  }
+
+  .part-btn.active .name {
+    color: var(--cyan);
+  }
+
+  /* ---------- 浮动部件解释 ---------- */
+  .part-tip {
+    position: fixed;
+    left: 0;
+    top: 0;
+    z-index: 8;
+    max-width: min(340px, calc(100vw - 32px));
+    padding: 12px 15px 13px;
+    background: rgba(8, 12, 17, 0.94);
+    border: 1px solid rgba(34, 211, 238, 0.30);
+    border-radius: 12px;
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    box-shadow: 0 12px 34px rgba(0, 0, 0, 0.42);
+    pointer-events: none;
+    opacity: 0;
+    transform: translate(-50%, -100%) translateY(7px) scale(0.985);
+    transition: opacity 0.22s ease, transform 0.22s ease;
+  }
+
+  .part-tip.show {
+    opacity: 1;
+    transform: translate(-50%, -100%) translateY(0) scale(1);
+  }
+
+  .tip-name {
+    display: block;
+    margin-bottom: 4px;
+    font-size: 10.5px;
+    line-height: 1.2;
+    letter-spacing: 0.12em;
+    color: var(--cyan);
+  }
+
+  .tip-text {
+    display: block;
+    font-size: 12.5px;
+    line-height: 1.55;
+    color: #e1e9f2;
+  }
+
+  /* ---------- 水流方向标签 ---------- */
+  .flow-label {
+    position: fixed;
+    left: 0;
+    top: 0;
+    z-index: 3;
+    pointer-events: none;
+    opacity: 0;
+    transform: translate(-50%, -100%) translateY(-8px);
+    will-change: left, top, opacity;
+  }
+
+  .flow-label .flow-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 6px 10px;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 8px;
+    background: rgba(9, 13, 18, 0.78);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    color: #c2cdd9;
+    font-size: 11.5px;
+    line-height: 1.2;
+    letter-spacing: 0.10em;
+    white-space: nowrap;
+  }
+
+  .flow-label.active .flow-pill {
+    border-color: rgba(34, 211, 238, 0.38);
+    color: #dffcff;
+  }
+
+  /* ---------- 右下按钮 ---------- */
+  .actions {
+    position: absolute;
+    right: clamp(14px, 1.9vw, 30px);
+    bottom: 64px;
+    z-index: 5;
+    display: flex;
+    gap: 9px;
+  }
+
+  .btn {
+    appearance: none;
+    padding: 10px 18px;
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    border-radius: 10px;
+    background: rgba(12, 17, 23, 0.84);
+    color: #cbd5e0;
+    font-family: inherit;
+    font-size: 12.5px;
+    line-height: 1.2;
+    letter-spacing: 0.02em;
+    cursor: pointer;
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    transition: border-color 0.18s ease, color 0.18s ease, background 0.18s ease, transform 0.12s ease;
+    white-space: nowrap;
+  }
+
+  .btn:hover {
+    border-color: rgba(34, 211, 238, 0.52);
+    color: #e6feff;
+    background: rgba(14, 23, 29, 0.92);
+  }
+
+  .btn:active { transform: translateY(1px); }
+
+  .btn.primary {
+    border-color: rgba(34, 211, 238, 0.34);
+    color: #aef4fc;
+    background: rgba(9, 23, 28, 0.82);
+  }
+
+  .btn.primary:hover {
+    border-color: rgba(34, 211, 238, 0.80);
+    color: #e9feff;
+  }
+
+  .btn.primary[aria-pressed="true"] {
+    border-color: rgba(34, 211, 238, 0.72);
+    color: var(--cyan);
+    background: rgba(11, 31, 37, 0.9);
+  }
+
+  /* ---------- 底部备注 ---------- */
+  .fineprint {
+    position: absolute;
+    left: 50%;
+    bottom: 20px;
+    transform: translateX(-50%);
+    z-index: 4;
+    width: min(100%, 1180px);
+    margin: 0;
+    padding: 0 18px;
+    font-size: 11px;
+    line-height: 1.6;
+    letter-spacing: 0.015em;
+    color: #677280;
+    text-align: center;
+    pointer-events: none;
+  }
+
+  /* ---------- 操作提示 ---------- */
+  .hint {
+    position: absolute;
+    top: 28px;
+    right: clamp(18px, 2.2vw, 34px);
+    z-index: 3;
+    padding: 6px 9px;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 8px;
+    background: rgba(8, 11, 15, 0.46);
+    color: #6f7b88;
+    font-size: 10.5px;
+    line-height: 1.2;
+    letter-spacing: 0.08em;
+    pointer-events: none;
+    transition: opacity 0.5s ease;
+  }
+
+  .hint.gone { opacity: 0; }
+
+  /* ---------- 加载状态 ---------- */
+  .status {
+    position: fixed;
+    left: 50%;
+    top: 51%;
+    transform: translate(-50%, -50%);
+    z-index: 9;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    max-width: min(380px, calc(100vw - 40px));
+    padding: 9px 15px;
+    border: 1px solid rgba(255, 255, 255, 0.10);
+    border-radius: 999px;
+    background: rgba(9, 13, 18, 0.78);
+    color: #8d98a6;
+    font-size: 11.5px;
+    line-height: 1.5;
+    letter-spacing: 0.04em;
+    text-align: center;
+    transition: opacity 0.4s ease;
+  }
+
+  .status .s-dot {
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: var(--cyan);
+    opacity: 0.75;
+    flex: 0 0 auto;
+  }
+
+  .status.hide {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .status.error {
+    border-color: rgba(248, 113, 113, 0.35);
+    color: #f3c9c9;
+    border-radius: 12px;
+  }
+
+  .status.error .s-dot { background: #f87171; }
+
+  /* ---------- 窄屏适配 ---------- */
+  @media (max-width: 900px) {
+    .head { padding: 18px 18px 34px; }
+    .headline { gap: 7px 14px; }
+    .tagline { max-width: 100%; }
+    .hint { display: none; }
+  }
+
+  @media (max-width: 720px) {
+    .head {
+      padding: 16px 16px 30px;
+    }
+
+    h1 {
+      font-size: 18.5px;
+      letter-spacing: 0.01em;
+    }
+
+    .tagline {
+      font-size: 11px;
+      line-height: 1.45;
+      max-width: 64vw;
+    }
+
+    .panel {
+      left: 10px;
+      right: 10px;
+      top: auto;
+      bottom: 52px;
+      width: auto;
+      transform: none;
+      max-height: 38vh;
+      padding: 9px;
+      border-radius: 13px;
+    }
+
+    .panel-head {
+      padding: 0 4px 8px;
+      margin-bottom: 4px;
+    }
+
+    .panel-title { font-size: 10.5px; }
+    .panel-sub { font-size: 9.5px; }
+
+    .part-list {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 3px;
+      overflow-y: auto;
+    }
+
+    .part-btn {
+      gap: 7px;
+      padding: 7px 8px;
+      font-size: 11.5px;
+      border-radius: 8px;
+    }
+
+    .part-btn .dot { width: 6px; height: 6px; }
+
+    .actions {
+      left: auto;
+      right: 10px;
+      top: 118px;
+      bottom: auto;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 7px;
+    }
+
+    .btn {
+      padding: 8px 14px;
+      font-size: 11.5px;
+    }
+
+    .fineprint {
+      bottom: 10px;
+      font-size: 9.5px;
+      line-height: 1.5;
+      padding: 0 12px;
+    }
+
+    .part-tip {
+      max-width: min(300px, calc(100vw - 26px));
+      padding: 9px 12px 10px;
+    }
+
+    .tip-text { font-size: 12px; }
+  }
+
+  @media (max-height: 620px) {
+    .head { padding-top: 14px; padding-bottom: 26px; }
+    .panel { max-height: calc(100vh - 150px); }
+    .actions { bottom: 52px; }
+    .fineprint { bottom: 10px; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .part-tip, .btn, .part-btn, .hint, .status { transition: none; }
+  }
+</style>
+</head>
+<body>
+
+<div id="stage-wrap">
+  <canvas id="stage" aria-label="管段式超声波流量监测器的可旋转三维结构示意图"></canvas>
+</div>
+
+<header class="head">
+  <div class="headline">
+    <h1>管段式超声波流量监测器</h1>
+    <p class="tagline">把入户水管中间换上一截带表头的测量管，出厂就标定好</p>
+  </div>
+</header>
+
+<aside id="parts-panel" class="panel">
+  <div class="panel-head">
+    <span class="panel-title">部件</span>
+    <span class="panel-sub">点击查看</span>
+  </div>
+  <div class="part-list">
+    <button type="button" class="part-btn" data-id="original" data-desc="把原来的管子切开，两端做好接口" aria-pressed="false">
+      <span class="dot" style="--dot:#b6bec8"></span>
+      <span class="name">原管接口</span>
+    </button>
+    <button type="button" class="part-btn" data-id="measure" data-desc="换上去的那一小截管子，超声波在里面量水流" aria-pressed="false">
+      <span class="dot" style="--dot:#d1d7de"></span>
+      <span class="name">测量管段</span>
+    </button>
+    <button type="button" class="part-btn" data-id="transducers" data-desc="两只探头出厂就固定在管段里，不用现场调位置" aria-pressed="false">
+      <span class="dot" style="--dot:#6f7a88"></span>
+      <span class="name">换能器座</span>
+    </button>
+    <button type="button" class="part-btn" data-id="head" data-desc="显示读数、存数据、把结果发出去的小盒子" aria-pressed="false">
+      <span class="dot" style="--dot:#7d8794"></span>
+      <span class="name">表头</span>
+    </button>
+    <button type="button" class="part-btn" data-id="flange" data-desc="把管段和原管接牢、不漏水的接口" aria-pressed="false">
+      <span class="dot" style="--dot:#59626e"></span>
+      <span class="name">法兰与密封</span>
+    </button>
+    <button type="button" class="part-btn" data-id="grid" data-desc="让水流更平稳，量得更准" aria-pressed="false">
+      <span class="dot" style="--dot:#929ca8"></span>
+      <span class="name">整流格栅</span>
+    </button>
+  </div>
+</aside>
+
+<div id="part-tip" class="part-tip" aria-live="polite">
+  <span class="tip-name" id="tip-name"></span>
+  <span class="tip-text" id="tip-text"></span>
+</div>
+
+<div id="flow-label" class="flow-label">
+  <span class="flow-pill">
+    <span>水流方向</span>
+  </span>
+</div>
+
+<div class="hint" id="drag-hint">拖动旋转 · 滚轮缩放</div>
+
+<div class="actions">
+  <button type="button" class="btn" id="reset-btn">复位视角</button>
+  <button type="button" class="btn primary" id="open-btn" aria-pressed="false">拆开看</button>
+</div>
+
+<p class="fineprint">产品结构示意，尺寸以实机为准；安装需断管与停水，本项目用于用水行为监测，不用于水费结算</p>
+
+<div id="status" class="status">
+  <span class="s-dot"></span>
+  <span id="status-text">正在加载三维模型…</span>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  /* ============================================================
+     资源加载：Three.js 核心 + OrbitControls
+     ============================================================ */
+  var CORE_URLS = [
+    'https://fastly.jsdelivr.net/npm/three@0.128.0/build/three.min.js',
+    'https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js'
+  ];
+  var CONTROL_URLS = [
+    'https://fastly.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js',
+    'https://unpkg.com/three@0.128.0/examples/js/controls/OrbitControls.js'
+  ];
+
+  var statusEl = document.getElementById('status');
+  var statusText = document.getElementById('status-text');
+
+  function loadScript(url, timeout) {
+    return new Promise(function (resolve, reject) {
+      var script = document.createElement('script');
+      var finished = false;
+      var timer = setTimeout(function () {
+        if (finished) return;
+        finished = true;
+        script.remove();
+        reject(new Error('timeout'));
+      }, timeout || 9000);
+
+      script.src = url;
+      script.async = true;
+      script.onload = function () {
+        if (finished) return;
+        finished = true;
+        clearTimeout(timer);
+        resolve();
+      };
+      script.onerror = function () {
+        if (finished) return;
+        finished = true;
+        clearTimeout(timer);
+        script.remove();
+        reject(new Error('load error'));
+      };
+      document.head.appendChild(script);
+    });
+  }
+
+  async function boot() {
+    var i;
+    try {
+      for (i = 0; i < CORE_URLS.length; i++) {
+        try {
+          await loadScript(CORE_URLS[i]);
+          if (window.THREE) break;
+        } catch (e) { /* try next mirror */ }
+      }
+      if (!window.THREE) throw new Error('Three.js unavailable');
+
+      for (i = 0; i < CONTROL_URLS.length; i++) {
+        try {
+          await loadScript(CONTROL_URLS[i]);
+          if (window.THREE.OrbitControls) break;
+        } catch (e) { /* try next mirror */ }
+      }
+      if (!window.THREE.OrbitControls) throw new Error('OrbitControls unavailable');
+
+      initPage();
+    } catch (err) {
+      if (window.console && console.error) console.error(err);
+      statusEl.classList.add('error');
+      statusText.textContent = '三维引擎加载失败，请检查网络后重新打开页面';
+    }
+  }
+
+  function hideStatus() {
+    statusEl.classList.add('hide');
+    setTimeout(function () {
+      if (statusEl && statusEl.parentNode) statusEl.parentNode.removeChild(statusEl);
+    }, 520);
+  }
+
+  /* ============================================================
+     主页面：建模、交互、渲染
+     ============================================================ */
+  function initPage() {
+    var canvas = document.getElementById('stage');
+    var W = window.innerWidth;
+    var H = window.innerHeight;
+    var FOV = 38;
+
+    var renderer = new THREE.WebGLRenderer({
+      canvas: canvas,
+      antialias: true,
+      alpha: true,
+      powerPreference: 'high-performance'
+    });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(W, H, false);
+    renderer.setClearColor(0x000000, 0);
+    renderer.localClippingEnabled = true;
+
+    var scene = new THREE.Scene();
+    var camera = new THREE.PerspectiveCamera(FOV, W / H, 0.1, 140);
+
+    /* ---------- 扁平科普风布光：无阴影、无环境贴图 ---------- */
+    scene.add(new THREE.HemisphereLight(0xf7f9fc, 0x0a0d11, 0.52));
+    scene.add(new THREE.AmbientLight(0xffffff, 0.14));
+    var keyLight = new THREE.DirectionalLight(0xffffff, 0.58);
+    keyLight.position.set(5.0, 7.5, 6.5);
+    scene.add(keyLight);
+    var fillLight = new THREE.DirectionalLight(0xf1f3f6, 0.22);
+    fillLight.position.set(-5.5, 3.0, -4.5);
+    scene.add(fillLight);
+
+    /* ---------- 共享剖切平面 ---------- */
+    var clipPlane = new THREE.Plane(new THREE.Vector3(0, 0, -1), 1.25);
+
+    /* ---------- 材质工具 ---------- */
+    function lambert(hex, side) {
+      return new THREE.MeshLambertMaterial({
+        color: hex,
+        side: side || THREE.FrontSide
+      });
+    }
+
+    function basic(hex) {
+      return new THREE.MeshBasicMaterial({ color: hex });
+    }
+
+    function xCylinder(radius, length, segments, openEnded, material) {
+      var mesh = new THREE.Mesh(
+        new THREE.CylinderGeometry(radius, radius, length, segments, 1, openEnded),
+        material
+      );
+      mesh.rotation.z = Math.PI / 2;
+      return mesh;
+    }
+
+    function hollowPipe(length, rOuter, rInner, outerMat, innerMat) {
+      var group = new THREE.Group();
+      var outer = xCylinder(rOuter, length, 44, true, outerMat);
+      var inner = xCylinder(rInner, length, 44, true, innerMat);
+      group.add(outer, inner);
+      return group;
+    }
+
+    function flangeAssembly(rOuter, rInner, thickness, material, segments) {
+      var group = new THREE.Group();
+      var seg = segments || 44;
+      var collar = xCylinder(rOuter, thickness, seg, true, material);
+      group.add(collar);
+
+      var faceGeo = new THREE.RingGeometry(rInner, rOuter, seg);
+      var facePositive = new THREE.Mesh(faceGeo, material);
+      facePositive.rotation.y = Math.PI / 2;
+      facePositive.position.x = thickness / 2;
+
+      var faceNegative = new THREE.Mesh(faceGeo, material);
+      faceNegative.rotation.y = -Math.PI / 2;
+      faceNegative.position.x = -thickness / 2;
+
+      group.add(facePositive, faceNegative);
+      return group;
+    }
+
+    function farEndRing(rOuter, rInner, x, facing, material) {
+      var ring = new THREE.Mesh(new THREE.RingGeometry(rInner, rOuter, 44), material);
+      ring.rotation.y = facing * Math.PI / 2;
+      ring.position.x = x;
+      return ring;
+    }
+
+    function makeAnchor(parent, x, y, z) {
+      var anchor = new THREE.Object3D();
+      anchor.position.set(x, y, z);
+      parent.add(anchor);
+      return anchor;
+    }
+
+    /* ---------- 部件分组 ---------- */
+    var partGroup = {};
+    var partIds = ['original', 'measure', 'transducers', 'head', 'flange', 'grid'];
+    partIds.forEach(function (id) {
+      var group = new THREE.Group();
+      scene.add(group);
+      partGroup[id] = group;
+    });
+
+    /* ============================================================
+       1. 被切开的原管左右两段 + 接口环
+       ============================================================ */
+    var mOrigOuter = lambert(0x939ea9);
+    var mOrigInner = lambert(0x7f8892, THREE.BackSide);
+    var mOrigFlange = lambert(0x555e69);
+    var mOrigRim = lambert(0x8e97a2);
+
+    var originalLeft = new THREE.Group();
+    var originalRight = new THREE.Group();
+    partGroup.original.add(originalLeft, originalRight);
+
+    var baseLeft = new THREE.Group();
+    var leftPipe = hollowPipe(1.70, 0.55, 0.49, mOrigOuter, mOrigInner);
+    leftPipe.position.x = -2.39;
+    baseLeft.add(leftPipe);
+    baseLeft.add(farEndRing(0.55, 0.49, -3.24, -1, mOrigRim));
+    var leftFlange = flangeAssembly(0.70, 0.49, 0.12, mOrigFlange);
+    leftFlange.position.x = -1.60;
+    baseLeft.add(leftFlange);
+    originalLeft.add(baseLeft);
+
+    var baseRight = new THREE.Group();
+    var rightPipe = hollowPipe(1.70, 0.55, 0.49, mOrigOuter, mOrigInner);
+    rightPipe.position.x = 2.39;
+    baseRight.add(rightPipe);
+    baseRight.add(farEndRing(0.55, 0.49, 3.24, 1, mOrigRim));
+    var rightFlange = flangeAssembly(0.70, 0.49, 0.12, mOrigFlange);
+    rightFlange.position.x = 1.60;
+    baseRight.add(rightFlange);
+    originalRight.add(baseRight);
+
+    var originalAnchor = makeAnchor(originalLeft, -2.22, 0.66, 0.34);
+
+    /* ============================================================
+       2. 一体化测量管段（半剖对象）
+       ============================================================ */
+    var mMeasureOuter = lambert(0xb9c3cd);
+    var mMeasureInner = lambert(0x8b949f, THREE.BackSide);
+    mMeasureOuter.clippingPlanes = [clipPlane];
+    mMeasureInner.clippingPlanes = [clipPlane];
+
+    var measureShell = hollowPipe(2.84, 0.62, 0.565, mMeasureOuter, mMeasureInner);
+    partGroup.measure.add(measureShell);
+
+    /* 表头安装座（属于测量管段的一体结构） */
+    var mMountPad = lambert(0x2f3640);
+    var mountPad = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.045, 0.28), mMountPad);
+    mountPad.position.set(0, 0.628, 0);
+    partGroup.measure.add(mountPad);
+
+    /* 流向三角标记：贴在测量管段表面，方向 +X */
+    var mFlowArrow = new THREE.MeshBasicMaterial({ color: 0x0a1017 });
+    mFlowArrow.clippingPlanes = [clipPlane];
+    var arrowShape = new THREE.Shape();
+    arrowShape.moveTo(-0.17, 0.10);
+    arrowShape.lineTo(0.19, 0);
+    arrowShape.lineTo(-0.17, -0.10);
+    arrowShape.closePath();
+    var arrowGeo = new THREE.ShapeGeometry(arrowShape);
+    var flowArrow = new THREE.Mesh(arrowGeo, mFlowArrow);
+    flowArrow.position.set(1.06, 0.105, 0.624);
+    partGroup.measure.add(flowArrow);
+
+    var flowLabelAnchor = makeAnchor(partGroup.measure, 1.10, 0.52, 0.56);
+    var measureAnchor = makeAnchor(partGroup.measure, -0.62, 0.60, 0.44);
+
+    /* ============================================================
+       3. 两只内置换能器座 + 外护罩
+       ============================================================ */
+    var mCap = lambert(0x0d1014);
+    var mCapBase = lambert(0x252c34);
+    var mPuck = lambert(0x14191f);
+    var mPuckFace = lambert(0x39424d);
+    var mStem = lambert(0x1a1f26);
+
+    var transducerXs = [-0.55, 0.55];
+    transducerXs.forEach(function (x) {
+      var base = new THREE.Mesh(new THREE.BoxGeometry(0.31, 0.038, 0.25), mCapBase);
+      base.position.set(x, 0.633, 0);
+      partGroup.transducers.add(base);
+
+      var cap = new THREE.Mesh(new THREE.BoxGeometry(0.27, 0.102, 0.215), mCap);
+      cap.position.set(x, 0.702, 0);
+      partGroup.transducers.add(cap);
+
+      var capTop = new THREE.Mesh(new THREE.BoxGeometry(0.205, 0.022, 0.165), mCap);
+      capTop.position.set(x, 0.764, 0);
+      partGroup.transducers.add(capTop);
+
+      var stem = xCylinder(0.032, 0.15, 18, false, mStem);
+      stem.position.set(x, 0.605, 0);
+      partGroup.transducers.add(stem);
+
+      var plate = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.028, 0.22), mCapBase);
+      plate.position.set(x, 0.550, 0);
+      partGroup.transducers.add(plate);
+
+      var puck = xCylinder(0.086, 0.15, 20, false, mPuck);
+      puck.position.set(x, 0.457, 0);
+      partGroup.transducers.add(puck);
+
+      var puckFace = xCylinder(0.059, 0.008, 18, false, mPuckFace);
+      puckFace.position.set(x, 0.381, 0);
+      partGroup.transducers.add(puckFace);
+    });
+
+    var transducerAnchor = makeAnchor(partGroup.transducers, 0.55, 0.85, 0.10);
+
+    /* ============================================================
+       4. 表头（上盖独立，可水平滑出）
+       ============================================================ */
+    var mHeadBody = lambert(0x353d47);
+    var mHeadLid = lambert(0x454e59);
+    var mHeadNeck = lambert(0x2c333c);
+    var mHeadSeam = lambert(0x141a21);
+    var mBezel = lambert(0x11161d);
+    var mScreen = basic(0x05080c);
+    mScreen.userData.noHighlight = true;
+    var mButton = lambert(0x929ba8);
+    mButton.userData.noHighlight = true;
+    var mButtonRing = lambert(0x1e252d);
+
+    var headGroup = partGroup.head;
+
+    var neck = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.37, 0.20), mHeadNeck);
+    neck.position.set(0, 0.795, 0);
+    headGroup.add(neck);
+
+    var neckFoot = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.05, 0.27), mHeadNeck);
+    neckFoot.position.set(0, 0.635, 0);
+    headGroup.add(neckFoot);
+
+    var headBody = new THREE.Mesh(new THREE.BoxGeometry(0.98, 0.40, 0.36), mHeadBody);
+    headBody.position.set(0, 1.18, 0);
+    headGroup.add(headBody);
+
+    var seam = new THREE.Mesh(new THREE.BoxGeometry(1.00, 0.014, 0.365), mHeadSeam);
+    seam.position.set(0, 1.380, 0);
+    headGroup.add(seam);
+
+    var lid = new THREE.Mesh(new THREE.BoxGeometry(1.045, 0.10, 0.40), mHeadLid);
+    lid.position.set(0, 1.43, 0);
+    headGroup.add(lid);
+
+    var bezel = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.285, 0.014), mBezel);
+    bezel.position.set(0, 1.225, 0.186);
+    headGroup.add(bezel);
+
+    var screen = new THREE.Mesh(new THREE.PlaneGeometry(0.585, 0.212), mScreen);
+    screen.position.set(0, 1.225, 0.194);
+    headGroup.add(screen);
+
+    [-0.255, -0.085, 0.085, 0.255].forEach(function (x) {
+      var ring = xCylinder(0.040, 0.006, 16, false, mButtonRing);
+      ring.position.set(x, 1.032, 0.183);
+      headGroup.add(ring);
+
+      var button = xCylinder(0.030, 0.014, 18, false, mButton);
+      button.position.set(x, 1.032, 0.192);
+      headGroup.add(button);
+    });
+
+    var headAnchor = makeAnchor(headGroup, 0, 1.545, 0.16);
+
+    /* ============================================================
+       5. 法兰与密封（测量管段两端接口）
+       ============================================================ */
+    var mMeasureFlange = lambert(0x353c45);
+    var mGasket = lambert(0x0d1115);
+
+    [-1, 1].forEach(function (sign) {
+      var flange = flangeAssembly(0.73, 0.57, 0.11, mMeasureFlange, 44);
+      flange.position.x = sign * 1.445;
+      partGroup.flange.add(flange);
+
+      var gasket = flangeAssembly(0.665, 0.562, 0.032, mGasket, 44);
+      gasket.position.x = sign * 1.521;
+      partGroup.flange.add(gasket);
+    });
+
+    var flangeAnchor = makeAnchor(partGroup.flange, 1.47, 0.60, 0.38);
+
+    /* ============================================================
+       6. 整流格栅（测量管段内部）
+       ============================================================ */
+    var mGridRing = lambert(0x5d6874);
+    var mGridBar = lambert(0x8e99a6);
+
+    var gridWrap = new THREE.Group();
+    gridWrap.position.x = -0.86;
+    partGroup.grid.add(gridWrap);
+
+    var gridRing = xCylinder(0.535, 0.095, 36, true, mGridRing);
+    gridWrap.add(gridRing);
+
+    var gridRadius = 0.518;
+    var gridPositions = [-0.34, -0.17, 0, 0.17, 0.34];
+
+    gridPositions.forEach(function (z) {
+      var half = Math.sqrt(gridRadius * gridRadius - z * z);
+      var verticalBar = new THREE.Mesh(
+        new THREE.BoxGeometry(0.017, half * 2, 0.014),
+        mGridBar
+      );
+      verticalBar.position.set(0, 0, z);
+      gridWrap.add(verticalBar);
+
+      var horizontalBar = new THREE.Mesh(
+        new THREE.BoxGeometry(0.017, 0.014, half * 2),
+        mGridBar
+      );
+      horizontalBar.position.set(0, z, 0);
+      gridWrap.add(horizontalBar);
+    });
+
+    var gridAnchor = makeAnchor(partGroup.grid, -0.86, 0.30, 0.10);
+
+    /* ============================================================
+       部件注册：材质高亮 / 变淡 / 锚点
+       ============================================================ */
+    var anchors = {
+      original: originalAnchor,
+      measure: measureAnchor,
+      transducers: transducerAnchor,
+      head: headAnchor,
+      flange: flangeAnchor,
+      grid: gridAnchor
+    };
+
+    var parts = {};
+    partIds.forEach(function (id) {
+      var btn = document.querySelector('.part-btn[data-id="' + id + '"]');
+      var nameEl = btn ? btn.querySelector('.name') : null;
+      var part = {
+        id: id,
+        group: partGroup[id],
+        anchor: anchors[id],
+        name: nameEl ? nameEl.textContent : id,
+        desc: btn ? (btn.getAttribute('data-desc') || '') : '',
+        materials: []
+      };
+
+      var seen = new Set();
+      part.group.traverse(function (obj) {
+        if (!obj.isMesh) return;
+        var materials = Array.isArray(obj.material) ? obj.material : [obj.material];
+        materials.forEach(function (mat) {
+          if (!mat || seen.has(mat)) return;
+          seen.add(mat);
+          part.materials.push({
+            mat: mat,
+            baseColor: mat.color.getHex(),
+            baseOpacity: mat.opacity,
+            baseTransparent: mat.transparent,
+            baseDepthWrite: mat.depthWrite,
+            noHighlight: !!(mat.userData && mat.userData.noHighlight)
+          });
+        });
+      });
+
+      parts[id] = part;
+    });
+
+    /* ============================================================
+       交互状态
+       ============================================================ */
+    var selectedId = null;
+    var openValue = 0;
+    var openGoal = 0;
+    var openBtn = document.getElementById('open-btn');
+    var resetBtn = document.getElementById('reset-btn');
+    var tipEl = document.getElementById('part-tip');
+    var tipName = document.getElementById('tip-name');
+    var tipText = document.getElementById('tip-text');
+    var flowEl = document.getElementById('flow-label');
+    var hintEl = document.getElementById('drag-hint');
+    var panelEl = document.getElementById('parts-panel');
+
+    function refreshPartVisuals() {
+      Object.keys(parts).forEach(function (id) {
+        var part = parts[id];
+        var isSelected = selectedId === id;
+
+        part.materials.forEach(function (rec) {
+          var mat = rec.mat;
+          if (isSelected && !rec.noHighlight) {
+            mat.color.setHex(0x22d3ee);
+          } else {
+            mat.color.setHex(rec.baseColor);
+          }
+
+          if (selectedId !== null && !isSelected) {
+            mat.transparent = true;
+            mat.opacity = 0.20;
+            mat.depthWrite = false;
+          } else {
+            mat.transparent = rec.baseTransparent;
+            mat.opacity = rec.baseOpacity;
+            mat.depthWrite = rec.baseDepthWrite;
+          }
+          mat.needsUpdate = true;
+        });
+      });
+
+      document.querySelectorAll('.part-btn').forEach(function (btn) {
+        var active = btn.getAttribute('data-id') === selectedId;
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+      });
+
+      flowEl.classList.toggle('active', selectedId === 'measure');
+    }
+
+    function selectPart(id) {
+      if (!parts[id]) return;
+
+      if (selectedId === id) {
+        selectedId = null;
+        tipEl.classList.remove('show');
+        refreshPartVisuals();
+        return;
+      }
+
+      selectedId = id;
+      var part = parts[id];
+      tipName.textContent = part.name;
+      tipText.textContent = part.desc;
+      tipEl.classList.add('show');
+      refreshPartVisuals();
+    }
+
+    document.querySelectorAll('.part-btn').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        selectPart(btn.getAttribute('data-id'));
+      });
+    });
+
+    /* ============================================================
+       拆开 / 合拢
+       ============================================================ */
+    function setOpen(goal) {
+      openGoal = goal ? 1 : 0;
+      openBtn.textContent = goal ? '合起来' : '拆开看';
+      openBtn.setAttribute('aria-pressed', goal ? 'true' : 'false');
+    }
+
+    openBtn.addEventListener('click', function () {
+      setOpen(openGoal === 0);
+    });
+
+    /* ============================================================
+       相机、取景与 OrbitControls
+       ============================================================ */
+    var DEFAULT_DIR = new THREE.Vector3(0.40, 0.40, 0.82).normalize();
+    var FOV_RAD = FOV * Math.PI / 180;
+    var controls = new THREE.OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.075;
+    controls.enablePan = false;
+    controls.rotateSpeed = 0.72;
+    controls.zoomSpeed = 0.9;
+    controls.minPolarAngle = 0.10;
+    controls.maxPolarAngle = Math.PI * 0.52;
+
+    var currentFit = null;
+    var resetAnim = null;
+
+    function getPanelLeftInset() {
+      if (!panelEl) return 0;
+      var r = panelEl.getBoundingClientRect();
+      if (!r.width || !r.height) return 0;
+      if (r.right < W * 0.55 && r.left < W * 0.35) {
+        return r.right + 20;
+      }
+      return 0;
+    }
+
+    function computeFit() {
+      W = window.innerWidth;
+      H = window.innerHeight;
+      var inset = getPanelLeftInset();
+      var safeLeft = inset > 0 ? inset : 22;
+      var safeRight = W - 22;
+      var available = Math.max(120, safeRight - safeLeft);
+      var modelWidth = 7.50;
+      var viewWidth = modelWidth * (W / available) / 0.92;
+      var aspect = W / H;
+      var viewHeight = viewWidth / Math.max(0.45, aspect);
+      var distance = viewHeight / (2 * Math.tan(FOV_RAD / 2));
+      distance = Math.max(4.6, Math.min(34, distance));
+      var scale = W / viewWidth;
+      var desiredCenter = (safeLeft + safeRight) / 2;
+      var targetX = -(desiredCenter - W / 2) / scale;
+
+      return {
+        target: new THREE.Vector3(targetX, 0.56, 0),
+        distance: distance,
+        viewWidth: viewWidth
+      };
+    }
+
+    function applyFit(preserveDirection) {
+      var oldTarget = controls.target.clone();
+      var direction = camera.position.clone().sub(oldTarget);
+      if (!preserveDirection || direction.lengthSq() < 0.0001) {
+        direction.copy(DEFAULT_DIR);
+      }
+      direction.normalize();
+
+      currentFit = computeFit();
+      controls.target.copy(currentFit.target);
+      camera.position.copy(currentFit.target).addScaledVector(direction, currentFit.distance);
+      controls.minDistance = currentFit.distance * 0.48;
+      controls.maxDistance = currentFit.distance * 2.35;
+      controls.update();
+    }
+
+    resetBtn.addEventListener('click', function () {
+      currentFit = computeFit();
+      var toTarget = currentFit.target.clone();
+      var toPosition = toTarget.clone().addScaledVector(DEFAULT_DIR, currentFit.distance);
+      resetAnim = {
+        start: performance.now(),
+        duration: 720,
+        fromPosition: camera.position.clone(),
+        fromTarget: controls.target.clone(),
+        toPosition: toPosition,
+        toTarget: toTarget
+      };
+    });
+
+    controls.addEventListener('start', function () {
+      resetAnim = null;
+    });
+    renderer.domElement.addEventListener('pointerdown', function () {
+      resetAnim = null;
+    }, { passive: true });
+    renderer.domElement.addEventListener('wheel', function () {
+      resetAnim = null;
+    }, { passive: true });
+
+    /* 首次取景 */
+    applyFit(false);
+
+    /* ============================================================
+       尺寸变化
+       ============================================================ */
+    var resizeRequest = 0;
+
+    function resizePage() {
+      resizeRequest = 0;
+      W = window.innerWidth;
+      H = window.innerHeight;
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(W, H, false);
+      camera.aspect = W / H;
+      camera.updateProjectionMatrix();
+      resetAnim = null;
+      applyFit(true);
+    }
+
+    window.addEventListener('resize', function () {
+      if (resizeRequest) cancelAnimationFrame(resizeRequest);
+      resizeRequest = requestAnimationFrame(resizePage);
+    });
+
+    /* ============================================================
+       HTML 浮层位置更新
+       ============================================================ */
+    var projectVec = new THREE.Vector3();
+    var tipProjectVec = new THREE.Vector3();
+    var toCameraVec = new THREE.Vector3();
+
+    function updateFlowLabel() {
+      if (!flowLabelAnchor) return;
+      flowLabelAnchor.getWorldPosition(projectVec);
+      var toCam = toCameraVec.copy(camera.position).sub(projectVec).normalize();
+      var frontFacing = toCam.z > 0.10;
+      var hiddenByOpen = openValue > 0.50;
+      projectVec.project(camera);
+
+      var onScreen = projectVec.z > -1 && projectVec.z < 1;
+      var sx = (projectVec.x * 0.5 + 0.5) * W;
+      var sy = (-projectVec.y * 0.5 + 0.5) * H;
+
+      var visible = frontFacing && !hiddenByOpen && onScreen && sx > -80 && sx < W + 80;
+      var dim = selectedId && selectedId !== 'measure' ? 0.24 : 1;
+
+      flowEl.style.opacity = visible ? String(dim) : '0';
+      if (!visible) return;
+
+      var clampedX = Math.max(62, Math.min(W - 62, sx));
+      var clampedY = Math.max(106, Math.min(H - 20, sy));
+      flowEl.style.left = clampedX + 'px';
+      flowEl.style.top = clampedY + 'px';
+    }
+
+    function updateTipPosition() {
+      if (!selectedId) {
+        tipEl.style.visibility = 'hidden';
+        return;
+      }
+
+      var part = parts[selectedId];
+      if (!part || !part.anchor) {
+        tipEl.style.visibility = 'hidden';
+        return;
+      }
+
+      part.anchor.getWorldPosition(tipProjectVec);
+      tipProjectVec.project(camera);
+
+      var sx = (tipProjectVec.x * 0.5 + 0.5) * W;
+      var sy = (-tipProjectVec.y * 0.5 + 0.5) * H;
+      var inFront = tipProjectVec.z > -1 && tipProjectVec.z < 1;
+
+      if (!inFront || sx < -140 || sx > W + 140) {
+        tipEl.style.visibility = 'hidden';
+        return;
+      }
+
+      tipEl.style.visibility = 'visible';
+      var tw = tipEl.offsetWidth || 240;
+      var th = tipEl.offsetHeight || 60;
+      var inset = getPanelLeftInset();
+      var minCenter = (inset > 0 ? inset + 12 : 12) + tw / 2;
+      var maxCenter = W - 12 - tw / 2;
+      var x = Math.max(minCenter, Math.min(maxCenter, sx));
+      var y = Math.max(116, Math.min(H - 64 - th, sy - 18));
+
+      tipEl.style.left = x + 'px';
+      tipEl.style.top = y + 'px';
+    }
+
+    /* ============================================================
+       操作提示淡出
+       ============================================================ */
+    var hintDismissed = false;
+    function dismissHint() {
+      if (hintDismissed) return;
+      hintDismissed = true;
+      hintEl.classList.add('gone');
+      setTimeout(function () {
+        if (hintEl && hintEl.parentNode) hintEl.parentNode.removeChild(hintEl);
+      }, 700);
+    }
+    renderer.domElement.addEventListener('pointerdown', dismissHint, { once: true });
+    renderer.domElement.addEventListener('wheel', dismissHint, { once: true, passive: true });
+
+    /* ============================================================
+       动画循环：平滑插值、剖切、浮层跟随
+       ============================================================ */
+    var lastFrame = performance.now();
+    var UP = new THREE.Vector3(0, 1, 0);
+
+    function animate(now) {
+      requestAnimationFrame(animate);
+
+      var dt = Math.min(0.05, (now - lastFrame) / 1000);
+      lastFrame = now;
+
+      /* 拆开 / 合拢 平滑插值 */
+      openValue += (openGoal - openValue) * (1 - Math.exp(-6.8 * dt));
+      if (Math.abs(openGoal - openValue) < 0.002) openValue = openGoal;
+
+      var easedOpen = openValue * openValue * (3 - 2 * openValue);
+      originalLeft.position.x = -0.45 * easedOpen;
+      originalRight.position.x = 0.45 * easedOpen;
+      lid.position.x = 0.78 * easedOpen;
+      clipPlane.constant = 1.25 - 1.23 * easedOpen;
+
+      /* 复位视角补间 */
+      if (resetAnim) {
+        var k = Math.min(1, (now - resetAnim.start) / resetAnim.duration);
+        var ease = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+        camera.position.lerpVectors(resetAnim.fromPosition, resetAnim.toPosition, ease);
+        controls.target.lerpVectors(resetAnim.fromTarget, resetAnim.toTarget, ease);
+
+        if (k >= 1) {
+          resetAnim = null;
+          if (currentFit) {
+            controls.minDistance = currentFit.distance * 0.48;
+            controls.maxDistance = currentFit.distance * 2.35;
+          }
+        }
+      }
+
+      controls.update();
+      updateFlowLabel();
+      updateTipPosition();
+      renderer.render(scene, camera);
+    }
+
+    /* 首帧渲染后立即收起加载提示，并先定位 HTML 浮层 */
+    renderer.render(scene, camera);
+    camera.updateMatrixWorld();
+    updateFlowLabel();
+    updateTipPosition();
+    hideStatus();
+    lastFrame = performance.now();
+    requestAnimationFrame(animate);
+  }
+
+  boot();
+})();
+</script>
+</body>
+</html>
